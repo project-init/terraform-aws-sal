@@ -54,10 +54,9 @@ variable "projects" {
     # Caps on each review of a pull request by SAL's review council in this project: its total model cost in US
     # dollars, how long it may take as a Go duration, and how many of its agent runs go at once. A review at a cap
     # skips the members it has not run and still posts its comment. Each run within it has its own limits, which SAL
-    # sets: the cost and time caps must exceed them ($1 and 2m by default), or the agent worker refuses to start. The
-    # agent worker reads them from REVIEW_MAX_COST_USD, REVIEW_TIME_LIMIT, and REVIEW_PARALLEL_RUNS.
+    # sets. The agent worker reads them from REVIEW_MAX_COST_USD, REVIEW_TIME_LIMIT, and REVIEW_PARALLEL_RUNS.
     review = optional(object({
-      max_cost_usd  = optional(number, 1.00)
+      max_cost_usd  = optional(number, 5)
       time_limit    = optional(string, "15m")
       parallel_runs = optional(number, 4)
     }), {})
@@ -231,6 +230,18 @@ variable "run_record_retention_days" {
   }
 }
 
+variable "intake_record_retention_days" {
+  nullable    = false
+  default     = 90
+  type        = number
+  description = "How many days the context bucket keeps a record of the review intake's that has not changed: what it queued for one pull request, or its last pass."
+
+  validation {
+    condition     = var.intake_record_retention_days > 0 && floor(var.intake_record_retention_days) == var.intake_record_retention_days
+    error_message = "intake_record_retention_days must be a whole number of days greater than 0."
+  }
+}
+
 variable "review_record_retention_days" {
   nullable    = false
   default     = 730
@@ -361,8 +372,9 @@ variable "schedules" {
     # The ticket queue keeps messages for 2 hours (sqs.tf), so a rate must be at most 120 minutes.
     scan_tickets       = optional(string, "rate(15 minutes)")
     scan_pull_requests = optional(string, "rate(2 minutes)")
+    review_intake      = optional(string, "rate(1 minute)")
   })
-  description = "The EventBridge schedule expressions of the scan-tickets and scan-pull-requests cron jobs, for every project, such as { scan_tickets = \"rate(30 minutes)\" }. scan_tickets must be a cron() expression or a rate of at most 120 minutes, since the ticket queue keeps messages 2 hours. A project's overrides schedule_expression wins."
+  description = "The EventBridge schedule expressions of the scan-tickets and scan-pull-requests cron jobs, for every project, and of the deployment's review intake, such as { scan_tickets = \"rate(30 minutes)\" }. scan_tickets must be a cron() expression or a rate of at most 120 minutes, since the ticket queue keeps messages 2 hours. A project's overrides schedule_expression wins for its own cron jobs."
 
   # try() guards the regex, as HCL evaluates both sides of ||. A rate that does not parse fails.
   validation {
